@@ -1,1356 +1,402 @@
 <!DOCTYPE html>
-<html lang="en" class="dark">
+<html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="theme-color" content="#0a0e17" />
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%230a0e17'/%3E%3Cpath d='M42 14l10 10-10 10' stroke='%2322d3ee' stroke-width='4.5' stroke-linecap='round' stroke-linejoin='round' fill='none'/%3E%3Cpath d='M12 30v-3a8 8 0 018-8h32' stroke='%2322d3ee' stroke-width='4.5' stroke-linecap='round' fill='none'/%3E%3Cpath d='M22 50L12 40l10-10' stroke='%2338bdf8' stroke-width='4.5' stroke-linecap='round' stroke-linejoin='round' fill='none'/%3E%3Cpath d='M52 34v3a8 8 0 01-8 8H12' stroke='%2338bdf8' stroke-width='4.5' stroke-linecap='round' fill='none'/%3E%3Cpath d='M27 25l12 7-12 7V25z' fill='%23f8fafc'/%3E%3C/svg%3E" />
-  <title>DriveLoop TV — Live Broadcast Player</title>
-  <!-- Tailwind CSS -->
-  <script src="https://cdn.tailwindcss.com"></script>
-  <!-- Inter Font -->
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <!-- Font Awesome -->
-  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" />
-
-  <script>
-    tailwind.config = {
-      darkMode: 'class',
-      theme: {
-        extend: {
-          fontFamily: { sans: ['Inter', 'system-ui', 'sans-serif'] },
-          colors: {
-            tv: {
-              bg: '#04070e',
-              surface: '#0b101d',
-              card: '#111827',
-              border: '#1f2a44',
-              cyan: '#06b6d4',
-              amber: '#f59e0b',
-            }
-          }
-        }
-      }
-    };
-  </script>
-
+  <title>DriveLoop TV</title>
   <style>
-    * { -webkit-tap-highlight-color: transparent; }
-    body {
-      background-color: #04070e;
-      color: #f1f5f9;
-      font-family: 'Inter', system-ui, sans-serif;
-      overscroll-behavior: none;
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%;
+      height: 100%;
+      background: #000;
+      color: #fff;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      overflow: hidden;
     }
 
-    /* Hide native video controls completely for live broadcast feel */
-    video::-webkit-media-controls { display: none !important; }
-    video::-webkit-media-controls-enclosure { display: none !important; }
+    /* Main video player */
+    #tv-video {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      object-fit: contain;
+      background: #000;
+      z-index: 1;
+    }
 
-    /* Aspect ratio modes */
-    .fit-contain { object-fit: contain; width: 100%; height: 100%; }
-    .fit-cover { object-fit: cover; width: 100%; height: 100%; }
-    .fit-16-9 { aspect-ratio: 16 / 9; object-fit: cover; max-width: 100%; max-height: 100%; margin: auto; }
+    /* Bottom-left permanent watermark */
+    #watermark {
+      position: fixed;
+      left: 16px;
+      bottom: 16px;
+      z-index: 20;
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: 0.4px;
+      color: rgba(255, 255, 255, 0.88);
+      background: rgba(10, 14, 23, 0.58);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      padding: 5px 10px;
+      border-radius: 8px;
+      pointer-events: none;
+      backdrop-filter: blur(4px);
+    }
 
-    /* Subtitle overlay styling */
-    #subtitle-overlay {
-      text-shadow: 0 2px 6px rgba(0, 0, 0, 0.98), 0 0 3px rgba(0, 0, 0, 1);
+    /* Top bar UI (auto-hides in fullscreen) */
+    #top-bar {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      z-index: 30;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 12px 14px;
+      background: linear-gradient(to bottom, rgba(0,0,0,0.82), rgba(0,0,0,0));
+      transition: opacity 0.3s ease;
+    }
+
+    .live-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: rgba(239, 68, 68, 0.22);
+      border: 1px solid rgba(239, 68, 68, 0.55);
+      color: #fca5a5;
+      font-size: 12px;
+      font-weight: 700;
+      padding: 4px 9px;
+      border-radius: 999px;
+    }
+    .live-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #ef4444;
+    }
+
+    #now-playing {
+      flex: 1;
+      min-width: 0;
+      font-size: 12px;
+      color: rgba(255,255,255,0.85);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .btn-group {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .btn {
+      background: rgba(15, 23, 42, 0.78);
+      color: #fff;
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      border-radius: 8px;
+      padding: 6px 10px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .btn:active { transform: scale(0.96); }
+
+    /* Clean fullscreen mode: hide top bar unless user taps */
+    body.clean-fs #top-bar {
+      opacity: 0;
       pointer-events: none;
     }
-
-    /* Live indicator pulse */
-    @keyframes livePulse {
-      0%, 100% { opacity: 1; transform: scale(1); }
-      50% { opacity: 0.4; transform: scale(0.85); }
+    body.clean-fs.show-ui #top-bar {
+      opacity: 1;
+      pointer-events: auto;
     }
-    .live-dot { animation: livePulse 1.6s ease-in-out infinite; }
 
-    /* Subtle range slider styling */
-    input[type="range"].tv-slider {
-      accent-color: #06b6d4;
+    /* API key setup screen (shown only once) */
+    #setup-modal {
+      position: fixed;
+      inset: 0;
+      z-index: 50;
+      background: #0a0e17;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+    .setup-card {
+      width: 100%;
+      max-width: 380px;
+      background: #111827;
+      border: 1px solid rgba(255,255,255,0.12);
+      border-radius: 16px;
+      padding: 22px;
+    }
+    .setup-card h1 { font-size: 18px; margin-bottom: 6px; }
+    .setup-card p { font-size: 13px; color: #94a3b8; margin-bottom: 14px; line-height: 1.4; }
+    .setup-card input {
+      width: 100%;
+      padding: 11px 12px;
+      border-radius: 10px;
+      border: 1px solid #334155;
+      background: #0f172a;
+      color: #fff;
+      font-size: 14px;
+      margin-bottom: 12px;
+    }
+    .setup-card button {
+      width: 100%;
+      padding: 11px;
+      border-radius: 10px;
+      border: none;
+      background: #2563eb;
+      color: #fff;
+      font-size: 14px;
+      font-weight: 700;
       cursor: pointer;
+    }
+
+    #status-toast {
+      position: fixed;
+      right: 14px;
+      bottom: 16px;
+      z-index: 40;
+      background: rgba(15, 23, 42, 0.85);
+      border: 1px solid rgba(255,255,255,0.16);
+      padding: 6px 10px;
+      border-radius: 8px;
+      font-size: 12px;
+      color: #e2e8f0;
+      display: none;
     }
   </style>
 </head>
-<body class="h-screen w-screen overflow-hidden flex flex-col bg-tv-bg select-none">
+<body>
 
-  <!-- TOP HEADER BAR (Floating/Minimal) -->
-  <header class="shrink-0 z-30 flex items-center justify-between px-3 sm:px-5 py-2.5 bg-tv-surface/90 backdrop-blur-md border-b border-tv-border">
-    <div class="flex items-center gap-2.5 min-w-0">
-      <!-- Mini Live Badge -->
-      <div class="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-red-600/20 border border-red-500/40 shrink-0">
-        <span class="w-2 h-2 rounded-full bg-red-500 live-dot"></span>
-        <span class="text-[11px] font-extrabold tracking-wider text-red-400 uppercase">LIVE</span>
-      </div>
-      <div class="min-w-0">
-        <h1 class="text-sm sm:text-base font-extrabold tracking-tight text-white truncate flex items-center gap-1.5">
-          DriveLoop <span class="text-cyan-400">TV</span>
-          <span id="mode-pill" class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 border border-slate-700">Idle</span>
-        </h1>
-        <p id="now-playing-title" class="text-[11px] text-slate-400 truncate max-w-[160px] sm:max-w-xs">Waiting for signal...</p>
-      </div>
-    </div>
+  <video id="tv-video" playsinline autoplay></video>
 
-    <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
-      <!-- Data Usage Pill -->
-      <div class="hidden sm:flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-tv-card border border-tv-border text-[11px]">
-        <i class="fa-solid fa-leaf text-emerald-400"></i>
-        <span id="header-mb" class="font-mono font-semibold text-cyan-300">0.0 MB</span>
-      </div>
+  <div id="watermark">DriveLoop TV</div>
 
-      <!-- Clear Cache / Reset Button -->
-      <button onclick="resetAppCache()" class="flex items-center gap-1.5 px-2.5 py-2 rounded-xl bg-tv-card hover:bg-red-950/60 border border-tv-border hover:border-red-500/50 text-xs font-semibold text-slate-300 hover:text-red-300 transition" title="Clear Cache & Reset">
-        <i class="fa-solid fa-rotate-left"></i>
-        <span class="hidden sm:inline">Reset</span>
-      </button>
-
-      <!-- Install App Hint Button -->
-      <button id="install-app-btn" onclick="triggerInstallApp()" class="flex items-center gap-1.5 px-2.5 py-2 rounded-xl bg-emerald-600/20 hover:bg-emerald-600/35 border border-emerald-500/40 text-xs font-semibold text-emerald-300 transition" title="Install DriveLoop TV as App">
-        <i class="fa-solid fa-mobile-screen-button"></i>
-        <span class="hidden sm:inline">Install</span>
-      </button>
-
-      <!-- Audio & Playback Button (Prominent) -->
-      <button onclick="toggleDrawer(true, 'audio')" class="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-extrabold shadow-lg shadow-amber-900/30 transition" title="Audio & Playback Controls">
-        <i class="fa-solid fa-headphones"></i>
-        <span>Audio</span>
-      </button>
-
-      <!-- Tools Drawer Button -->
-      <button onclick="toggleDrawer(true, 'tools')" class="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-semibold shadow-lg shadow-cyan-900/30 transition">
-        <i class="fa-solid fa-sliders"></i>
-        <span class="hidden sm:inline">Tools</span>
-      </button>
-    </div>
-  </header>
-
-  <!-- MAIN VIDEO BROADCAST VIEWPORT -->
-  <main class="relative flex-1 w-full bg-black flex items-center justify-center overflow-hidden">
-    <!-- Video Element -->
-    <video
-      id="broadcast-video"
-      class="fit-contain bg-black"
-      playsinline
-      autoplay
-      preload="metadata"
-      crossorigin="anonymous"
-    ></video>
-
-    <!-- Top-Right Live Clock Overlay inside Viewport -->
-    <div class="absolute top-3 right-3 z-20 flex items-center gap-2 pointer-events-none">
-      <div id="live-clock-badge" class="hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-black/60 backdrop-blur-md border border-white/10 text-[11px] font-mono text-slate-200">
-        <i class="fa-regular fa-clock text-cyan-400"></i>
-        <span id="live-clock-text">--:--:--</span>
-      </div>
-      <div id="track-counter-badge" class="px-2.5 py-1 rounded-lg bg-black/60 backdrop-blur-md border border-white/10 text-[11px] font-semibold text-slate-200">
-        CH 1
-      </div>
-    </div>
-
-    <!-- Subtitle Overlay -->
-    <div class="absolute inset-x-4 bottom-16 sm:bottom-20 z-20 flex justify-center pointer-events-none">
-      <div id="subtitle-overlay" class="hidden px-3.5 py-1.5 rounded-lg bg-black/75 text-white text-center text-sm sm:text-lg font-medium max-w-[92%] leading-snug"></div>
-    </div>
-
-    <!-- Persistent Bottom-Left DriveLoop TV Logo Watermark -->
-    <div id="tv-watermark" class="absolute bottom-4 left-4 z-20 flex items-center gap-2 px-3 py-1.5 rounded-full bg-slate-950/65 backdrop-blur-md border border-white/15 shadow-lg pointer-events-none transition-opacity duration-300">
-      <!-- Custom SVG Loop + Play Icon -->
-      <svg class="w-5 h-5 shrink-0" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-        <path d="M17 2L21 6L17 10" stroke="#22d3ee" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
-        <path d="M3 11V9C3 7.34315 4.34315 6 6 6H21" stroke="#22d3ee" stroke-width="2.2" stroke-linecap="round"/>
-        <path d="M7 22L3 18L7 14" stroke="#38bdf8" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
-        <path d="M21 13V15C21 16.6569 19.6569 18 18 18H3" stroke="#38bdf8" stroke-width="2.2" stroke-linecap="round"/>
-        <path d="M10.5 9.5L14.5 12L10.5 14.5V9.5Z" fill="#f8fafc"/>
-      </svg>
-      <span class="text-xs sm:text-sm font-extrabold tracking-tight text-white/95">DriveLoop</span>
-      <span class="text-[9px] font-black uppercase tracking-wider px-1.5 py-0.5 rounded bg-cyan-500 text-slate-950">TV</span>
-    </div>
-
-    <!-- Bottom-Right Quick Audio / Fullscreen Touch Controls -->
-    <div class="absolute bottom-4 right-4 z-20 flex items-center gap-2">
-      <button onclick="toggleDrawer(true, 'audio')" class="px-3 h-10 rounded-full bg-amber-500/90 hover:bg-amber-400 backdrop-blur-md border border-amber-300/40 text-slate-950 text-xs font-extrabold flex items-center gap-1.5 shadow-lg transition" title="Open Audio & Playback Controls">
-        <i class="fa-solid fa-headphones"></i>
-        <span class="hidden sm:inline">Audio</span>
-      </button>
-      <button id="mute-btn" onclick="toggleMute()" class="w-10 h-10 rounded-full bg-slate-950/70 hover:bg-cyan-600/80 backdrop-blur-md border border-white/15 text-white flex items-center justify-center transition" title="Mute / Unmute">
-        <i class="fa-solid fa-volume-high text-sm"></i>
-      </button>
-      <button onclick="toggleFullscreen()" class="w-10 h-10 rounded-full bg-slate-950/70 hover:bg-cyan-600/80 backdrop-blur-md border border-white/15 text-white flex items-center justify-center transition" title="Fullscreen">
-        <i class="fa-solid fa-expand text-sm"></i>
-      </button>
-    </div>
-
-    <!-- Buffering Spinner -->
-    <div id="buffer-overlay" class="hidden absolute inset-0 z-10 flex items-center justify-center bg-black/45 pointer-events-none">
-      <div class="flex flex-col items-center gap-2 px-5 py-4 rounded-2xl bg-tv-surface/90 border border-tv-border">
-        <i class="fa-solid fa-circle-notch fa-spin text-2xl text-cyan-400"></i>
-        <span class="text-xs font-medium text-slate-300">Tuning live broadcast...</span>
-      </div>
-    </div>
-
-    <!-- Tap-to-Unmute / Autoplay Prompt -->
-    <button id="tap-start-btn" onclick="forcePlayAndUnmute()" class="hidden absolute inset-0 z-30 flex items-center justify-center bg-black/60 backdrop-blur-xs">
-      <div class="flex flex-col items-center gap-3 px-6 py-5 rounded-2xl bg-tv-surface/95 border border-cyan-500/50 shadow-2xl">
-        <div class="w-14 h-14 rounded-full bg-cyan-500 flex items-center justify-center text-slate-950 text-2xl">
-          <i class="fa-solid fa-play ml-1"></i>
-        </div>
-        <span class="text-sm font-bold text-white">Tap to Tune Into Live Broadcast</span>
-      </div>
-    </button>
-
-    <!-- Toast Feedback -->
-    <div id="toast" class="hidden absolute top-16 left-1/2 -translate-x-1/2 z-40 px-4 py-2 rounded-xl bg-slate-950/90 border border-cyan-500/50 text-xs font-semibold text-white shadow-2xl pointer-events-none"></div>
-  </main>
-
-  <!-- PRE-FILLED CONNECTION MODAL -->
-  <div id="connect-modal" class="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-md p-4">
-    <div class="w-full max-w-md bg-tv-surface border border-tv-border rounded-2xl shadow-2xl overflow-hidden">
-      <div class="px-5 py-4 border-b border-tv-border bg-tv-card/70 flex items-center justify-between">
-        <div class="flex items-center gap-2.5">
-          <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-cyan-500 to-blue-600 flex items-center justify-center">
-            <i class="fa-solid fa-tv text-white"></i>
-          </div>
-          <div>
-            <h2 class="text-base font-extrabold text-white leading-tight">DriveLoop <span class="text-cyan-400">TV</span></h2>
-            <p class="text-[11px] text-slate-400">Unpausable Live Broadcast Setup</p>
-          </div>
-        </div>
-        <span class="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">Zero Cost</span>
-      </div>
-
-      <div class="p-5 space-y-4">
-        <p class="text-xs text-slate-300 leading-relaxed">
-          Connect your Google Drive folder to start your continuous, unpausable live channel. When closed, it uses <strong class="text-white">zero background data</strong> and calculates elapsed time when you return.
-        </p>
-
-        <!-- Folder ID (Pre-filled) -->
-        <div>
-          <label class="block text-[11px] font-semibold text-slate-300 mb-1">Google Drive Folder ID</label>
-          <input
-            id="input-folder-id"
-            type="text"
-            value="1QN7BqCt1QmY-EoGXyIbfyigTm__HuGDH"
-            class="w-full bg-tv-card border border-tv-border focus:border-cyan-500 focus:outline-none rounded-xl px-3.5 py-2.5 text-xs font-mono text-white"
-            placeholder="Paste Folder ID..."
-          />
-        </div>
-
-        <!-- API Key -->
-        <div>
-          <label class="block text-[11px] font-semibold text-slate-300 mb-1">Google Drive API Key</label>
-          <input
-            id="input-api-key"
-            type="password"
-            class="w-full bg-tv-card border border-tv-border focus:border-cyan-500 focus:outline-none rounded-xl px-3.5 py-2.5 text-xs font-mono text-white"
-            placeholder="AIzaSy..."
-          />
-          <p class="text-[10px] text-slate-400 mt-1">Saved locally on your phone only. Ensure folder sharing is set to <em>Anyone with the link</em>.</p>
-        </div>
-
-        <!-- Clear Specific Error Box -->
-        <div id="connect-error" class="hidden p-3 rounded-xl bg-red-950/60 border border-red-500/50 text-xs text-red-200 leading-relaxed"></div>
-
-        <!-- Status Loading Box -->
-        <div id="connect-status" class="hidden p-3 rounded-xl bg-cyan-950/50 border border-cyan-500/40 text-xs text-cyan-200 flex items-center gap-2">
-          <i class="fa-solid fa-circle-notch fa-spin"></i>
-          <span id="connect-status-text">Connecting to Google Drive...</span>
-        </div>
-
-        <!-- Action Buttons -->
-        <div class="flex flex-col gap-2 pt-1">
-          <button onclick="connectAndStart()" class="w-full py-3 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-extrabold text-xs sm:text-sm shadow-lg shadow-cyan-900/40 transition flex items-center justify-center gap-2">
-            <i class="fa-solid fa-tower-broadcast"></i>
-            Connect &amp; Start Broadcast
-          </button>
-          <button onclick="startDemoMode()" class="w-full py-2.5 rounded-xl bg-tv-card hover:bg-slate-800 border border-tv-border text-slate-200 font-semibold text-xs transition flex items-center justify-center gap-2">
-            <i class="fa-solid fa-play text-amber-400"></i>
-            Try Demo Mode (Sample Videos)
-          </button>
-        </div>
-      </div>
+  <div id="top-bar">
+    <div class="live-pill"><span class="live-dot"></span>LIVE</div>
+    <div id="now-playing">Connecting...</div>
+    <div class="btn-group">
+      <button class="btn" id="btn-copy">VLC Link</button>
+      <button class="btn" id="btn-unmute">Audio</button>
+      <button class="btn" id="btn-fs">Fullscreen</button>
+      <button class="btn" id="btn-key" title="Change API Key">Key</button>
     </div>
   </div>
 
-  <!-- LOW DATA & VLC-STYLE TOOLS DRAWER -->
-  <div id="tools-drawer" class="hidden fixed inset-0 z-50 flex justify-end bg-black/70 backdrop-blur-sm">
-    <div class="w-full max-w-sm h-full bg-tv-surface border-l border-tv-border flex flex-col shadow-2xl">
-      <div class="px-5 py-4 border-b border-tv-border bg-tv-card/70 flex items-center justify-between">
-        <h3 class="text-sm font-extrabold text-white flex items-center gap-2">
-          <i class="fa-solid fa-sliders text-cyan-400"></i> Audio, Language &amp; Tools
-        </h3>
-        <button onclick="toggleDrawer(false)" class="p-2 rounded-lg text-slate-400 hover:text-white hover:bg-white/10">
-          <i class="fa-solid fa-xmark"></i>
-        </button>
-      </div>
-
-      <div class="flex-1 overflow-y-auto p-4 space-y-5 text-xs">
-        <!-- (1) Built-in Audio & Language Track Switcher -->
-        <section id="audio-controls-section" class="bg-tv-card border border-amber-500/30 rounded-xl p-3.5 space-y-2.5">
-          <div class="flex items-center justify-between">
-            <h4 class="font-bold text-white flex items-center gap-1.5">
-              <i class="fa-solid fa-headphones text-amber-400"></i> Audio &amp; Language Tracks
-            </h4>
-            <span id="audio-track-count" class="text-[10px] font-mono text-amber-300 bg-amber-500/15 px-2 py-0.5 rounded-full">1 track</span>
-          </div>
-          <select id="audio-track-select" onchange="switchEmbeddedAudioTrack(this.value)" class="w-full bg-tv-surface border border-tv-border focus:border-amber-400 rounded-lg px-3 py-2 text-xs text-white focus:outline-none">
-            <option value="0">Default Embedded Audio</option>
-          </select>
-          <p class="text-[10px] text-slate-400 leading-relaxed">
-            <i class="fa-solid fa-circle-info text-cyan-400 mr-1"></i>
-            Chrome limits embedded language track switching on multi-audio MKV files. Use VLC below for native Tamil/English/etc. switching, or load an external audio track.
-          </p>
-          <!-- Prominent Open Current Video in VLC Button -->
-          <div class="grid grid-cols-1 gap-1.5 pt-1">
-            <button onclick="openCurrentInVLC()" class="w-full py-2.5 px-3 rounded-lg bg-orange-600 hover:bg-orange-500 text-white font-extrabold text-xs shadow-lg shadow-orange-950/50 transition flex items-center justify-center gap-2">
-              <i class="fa-solid fa-play"></i> Open Current Video in VLC
-            </button>
-            <button onclick="copyCurrentStreamLink()" class="w-full py-1.5 px-3 rounded-lg bg-slate-800 hover:bg-slate-700 border border-tv-border text-slate-300 font-semibold text-[11px] transition flex items-center justify-center gap-1.5">
-              <i class="fa-regular fa-copy"></i> Copy Direct Stream Link (Fallback)
-            </button>
-          </div>
-        </section>
-
-        <!-- (2) Load External Audio File -->
-        <section class="bg-tv-card border border-tv-border rounded-xl p-3.5 space-y-2.5">
-          <div class="flex items-center justify-between">
-            <h4 class="font-bold text-white flex items-center gap-1.5">
-              <i class="fa-solid fa-file-audio text-cyan-400"></i> External Audio Track
-            </h4>
-            <button id="clear-ext-audio-btn" onclick="clearExternalAudio()" class="hidden text-[10px] text-red-400 hover:underline font-semibold">Remove</button>
-          </div>
-          <label class="block w-full text-center py-2.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-dashed border-amber-500/50 text-amber-300 font-semibold cursor-pointer">
-            <i class="fa-solid fa-upload mr-1"></i> Load .MP3 / .M4A / .WAV / .AAC / .OGG
-            <input type="file" accept=".mp3,.m4a,.wav,.aac,.ogg,audio/*" class="hidden" onchange="handleExternalAudioUpload(event)" />
-          </label>
-          <div id="ext-audio-status" class="hidden p-2 rounded-lg bg-emerald-950/50 border border-emerald-500/40 text-[11px] text-emerald-300 flex items-center gap-1.5 truncate">
-            <i class="fa-solid fa-check-circle shrink-0"></i>
-            <span id="ext-audio-name" class="truncate"></span>
-          </div>
-          <div class="pt-1">
-            <div class="flex justify-between text-[11px] mb-1">
-              <span class="text-slate-300">Audio Sync Offset</span>
-              <span id="ext-audio-offset-lbl" class="font-mono text-cyan-300">0.0s</span>
-            </div>
-            <input id="ext-audio-offset" type="range" min="-5" max="5" step="0.1" value="0" class="tv-slider w-full" oninput="updateExternalAudioOffset(this.value)" />
-            <div class="flex justify-between text-[9px] text-slate-500 mt-0.5">
-              <span>-5.0s</span><span>0.0s</span><span>+5.0s</span>
-            </div>
-          </div>
-        </section>
-
-        <!-- (3) Audio Equalizer & Preamp Boost (0% to 200%) -->
-        <section class="bg-tv-card border border-tv-border rounded-xl p-3.5 space-y-2.5">
-          <div class="flex items-center justify-between">
-            <h4 class="font-bold text-white flex items-center gap-1.5">
-              <i class="fa-solid fa-wave-square text-amber-400"></i> Volume Boost &amp; 3-Band EQ
-            </h4>
-            <button onclick="resetEQ()" class="text-[10px] text-cyan-400 hover:underline font-semibold">Reset EQ</button>
-          </div>
-          <div class="space-y-2">
-            <div>
-              <div class="flex justify-between text-[11px] mb-0.5"><span>Preamp / Volume Boost</span><span id="eq-gain-lbl" class="font-mono text-cyan-300">100%</span></div>
-              <input id="eq-gain" type="range" min="0" max="2" step="0.05" value="1" class="tv-slider w-full" oninput="updateEQ()" />
-            </div>
-            <div>
-              <div class="flex justify-between text-[11px] mb-0.5"><span>Bass (120 Hz)</span><span id="eq-bass-lbl" class="font-mono text-amber-300">0 dB</span></div>
-              <input id="eq-bass" type="range" min="-12" max="12" step="1" value="0" class="tv-slider w-full" oninput="updateEQ()" />
-            </div>
-            <div>
-              <div class="flex justify-between text-[11px] mb-0.5"><span>Mid (1 kHz)</span><span id="eq-mid-lbl" class="font-mono text-amber-300">0 dB</span></div>
-              <input id="eq-mid" type="range" min="-12" max="12" step="1" value="0" class="tv-slider w-full" oninput="updateEQ()" />
-            </div>
-            <div>
-              <div class="flex justify-between text-[11px] mb-0.5"><span>Treble (8 kHz)</span><span id="eq-treble-lbl" class="font-mono text-amber-300">0 dB</span></div>
-              <input id="eq-treble" type="range" min="-12" max="12" step="1" value="0" class="tv-slider w-full" oninput="updateEQ()" />
-            </div>
-          </div>
-          <button onclick="toggleMute()" class="w-full py-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-tv-border text-slate-200 font-semibold flex items-center justify-center gap-2">
-            <i class="fa-solid fa-volume-xmark text-red-400"></i> Toggle Mute
-          </button>
-        </section>
-
-        <!-- (4) Playback Speed Buttons -->
-        <section class="bg-tv-card border border-tv-border rounded-xl p-3.5 space-y-2.5">
-          <div class="flex items-center justify-between">
-            <h4 class="font-bold text-white flex items-center gap-1.5">
-              <i class="fa-solid fa-gauge-high text-cyan-400"></i> Playback Speed
-            </h4>
-            <span id="speed-lbl" class="font-mono text-cyan-300 font-bold">1x</span>
-          </div>
-          <div class="grid grid-cols-3 gap-1.5">
-            <button onclick="setPlaybackSpeed(0.5)" data-speed="0.5" class="speed-btn py-2 rounded-lg border text-[11px] font-semibold">0.5x</button>
-            <button onclick="setPlaybackSpeed(0.75)" data-speed="0.75" class="speed-btn py-2 rounded-lg border text-[11px] font-semibold">0.75x</button>
-            <button onclick="setPlaybackSpeed(1)" data-speed="1" class="speed-btn py-2 rounded-lg border text-[11px] font-semibold">1x</button>
-            <button onclick="setPlaybackSpeed(1.25)" data-speed="1.25" class="speed-btn py-2 rounded-lg border text-[11px] font-semibold">1.25x</button>
-            <button onclick="setPlaybackSpeed(1.5)" data-speed="1.5" class="speed-btn py-2 rounded-lg border text-[11px] font-semibold">1.5x</button>
-            <button onclick="setPlaybackSpeed(2)" data-speed="2" class="speed-btn py-2 rounded-lg border text-[11px] font-semibold">2x</button>
-          </div>
-        </section>
-
-        <!-- Data Mode Selector -->
-        <section class="bg-tv-card border border-tv-border rounded-xl p-3.5 space-y-2.5">
-          <div class="flex items-center justify-between">
-            <h4 class="font-bold text-white flex items-center gap-1.5">
-              <i class="fa-solid fa-leaf text-emerald-400"></i> Data Consumption
-            </h4>
-            <span id="drawer-mb" class="font-mono font-bold text-cyan-300">0.0 MB</span>
-          </div>
-          <div class="grid grid-cols-3 gap-1.5">
-            <button onclick="setDataMode('saver')" data-dmode="saver" class="dmode-btn py-2 px-2 rounded-lg border text-[11px] font-semibold">Data Saver</button>
-            <button onclick="setDataMode('balanced')" data-dmode="balanced" class="dmode-btn py-2 px-2 rounded-lg border text-[11px] font-semibold">Balanced</button>
-            <button onclick="setDataMode('original')" data-dmode="original" class="dmode-btn py-2 px-2 rounded-lg border text-[11px] font-semibold">Original</button>
-          </div>
-          <p class="text-[10px] text-slate-400">Controls preloading &amp; buffer strategy. Session MB is estimated from live playback rate.</p>
-        </section>
-
-        <!-- Subtitles (.srt / .vtt) -->
-        <section class="bg-tv-card border border-tv-border rounded-xl p-3.5 space-y-2.5">
-          <div class="flex items-center justify-between">
-            <h4 class="font-bold text-white flex items-center gap-1.5">
-              <i class="fa-solid fa-closed-captioning text-cyan-400"></i> Subtitles / CC
-            </h4>
-            <button id="sub-toggle-btn" onclick="toggleSubtitles()" class="px-2 py-0.5 rounded bg-cyan-600 text-white text-[10px] font-bold">ON</button>
-          </div>
-          <label class="block w-full text-center py-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-dashed border-cyan-500/50 text-cyan-300 font-semibold cursor-pointer">
-            <i class="fa-solid fa-upload mr-1"></i> Upload .SRT / .VTT
-            <input type="file" accept=".srt,.vtt,text/plain" class="hidden" onchange="handleSubtitleUpload(event)" />
-          </label>
-          <div class="flex items-center justify-between gap-2 pt-1">
-            <span class="text-slate-300">Timing Offset (s)</span>
-            <div class="flex items-center gap-1">
-              <button onclick="adjustSubOffset(-0.5)" class="w-7 h-7 rounded bg-slate-800 font-bold">-</button>
-              <span id="sub-offset-val" class="w-10 text-center font-mono text-cyan-300">0.0s</span>
-              <button onclick="adjustSubOffset(0.5)" class="w-7 h-7 rounded bg-slate-800 font-bold">+</button>
-            </div>
-          </div>
-        </section>
-
-        <!-- Audio Equalizer (Web Audio API) -->
-        <section class="bg-tv-card border border-tv-border rounded-xl p-3.5 space-y-2.5">
-          <div class="flex items-center justify-between">
-            <h4 class="font-bold text-white flex items-center gap-1.5">
-              <i class="fa-solid fa-wave-square text-amber-400"></i> Audio EQ &amp; Boost
-            </h4>
-            <button onclick="resetEQ()" class="text-[10px] text-cyan-400 hover:underline">Reset</button>
-          </div>
-          <div class="space-y-2">
-            <div>
-              <div class="flex justify-between text-[11px] mb-0.5"><span>Preamp Boost</span><span id="eq-gain-lbl" class="font-mono text-cyan-300">100%</span></div>
-              <input id="eq-gain" type="range" min="0.5" max="2.5" step="0.05" value="1" class="tv-slider w-full" oninput="updateEQ()" />
-            </div>
-            <div>
-              <div class="flex justify-between text-[11px] mb-0.5"><span>Bass (120 Hz)</span><span id="eq-bass-lbl" class="font-mono text-amber-300">0 dB</span></div>
-              <input id="eq-bass" type="range" min="-12" max="12" step="1" value="0" class="tv-slider w-full" oninput="updateEQ()" />
-            </div>
-            <div>
-              <div class="flex justify-between text-[11px] mb-0.5"><span>Mid (1 kHz)</span><span id="eq-mid-lbl" class="font-mono text-amber-300">0 dB</span></div>
-              <input id="eq-mid" type="range" min="-12" max="12" step="1" value="0" class="tv-slider w-full" oninput="updateEQ()" />
-            </div>
-            <div>
-              <div class="flex justify-between text-[11px] mb-0.5"><span>Treble (8 kHz)</span><span id="eq-treble-lbl" class="font-mono text-amber-300">0 dB</span></div>
-              <input id="eq-treble" type="range" min="-12" max="12" step="1" value="0" class="tv-slider w-full" oninput="updateEQ()" />
-            </div>
-          </div>
-        </section>
-
-        <!-- Aspect Ratio & Watermark -->
-        <section class="bg-tv-card border border-tv-border rounded-xl p-3.5 space-y-3">
-          <div>
-            <h4 class="font-bold text-white mb-2 flex items-center gap-1.5">
-              <i class="fa-solid fa-crop-simple text-cyan-400"></i> Aspect Ratio
-            </h4>
-            <div class="grid grid-cols-3 gap-1.5">
-              <button onclick="setAspect('contain')" data-aspect="contain" class="aspect-btn py-2 rounded-lg border text-[11px] font-semibold">Fit</button>
-              <button onclick="setAspect('cover')" data-aspect="cover" class="aspect-btn py-2 rounded-lg border text-[11px] font-semibold">Fill</button>
-              <button onclick="setAspect('16-9')" data-aspect="16-9" class="aspect-btn py-2 rounded-lg border text-[11px] font-semibold">16:9</button>
-            </div>
-          </div>
-
-          <label class="flex items-center justify-between pt-2 border-t border-tv-border cursor-pointer">
-            <span class="font-semibold text-slate-200">DriveLoop TV Watermark</span>
-            <input id="watermark-toggle" type="checkbox" checked onchange="toggleWatermark(this.checked)" class="accent-cyan-500 w-4 h-4" />
-          </label>
-        </section>
-
-        <!-- Channel Control -->
-        <section class="space-y-2">
-          <button onclick="reshuffleAndRestart()" class="w-full py-2.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/40 text-amber-300 font-bold flex items-center justify-center gap-2 transition">
-            <i class="fa-solid fa-shuffle"></i> Reshuffle &amp; Restart Channel
-          </button>
-          <button onclick="openConnectionModal()" class="w-full py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-tv-border text-slate-200 font-semibold flex items-center justify-center gap-2 transition">
-            <i class="fa-brands fa-google-drive"></i> Change Folder / API Key
-          </button>
-        </section>
-      </div>
+  <div id="setup-modal">
+    <div class="setup-card">
+      <h1>DriveLoop TV Setup</h1>
+      <p>Enter your Google Drive API Key once. It will be saved permanently on this device.</p>
+      <input type="text" id="api-key-input" placeholder="Paste API Key (AIza...)" autocomplete="off" />
+      <button id="save-key-btn">Save &amp; Start Live TV</button>
     </div>
   </div>
 
-  <!-- Hidden External Audio Element for Sync Playback -->
-  <audio id="external-audio" preload="auto" crossorigin="anonymous"></audio>
+  <div id="status-toast"></div>
 
-  <!-- INSTALL AS APP HINT MODAL -->
-  <div id="install-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4">
-    <div class="w-full max-w-xs bg-tv-surface border border-emerald-500/40 rounded-2xl shadow-2xl p-5 space-y-3 text-center">
-      <div class="w-12 h-12 mx-auto rounded-2xl bg-emerald-500/20 border border-emerald-500/40 flex items-center justify-center text-emerald-300 text-xl">
-        <i class="fa-solid fa-mobile-screen-button"></i>
-      </div>
-      <h3 class="text-sm font-extrabold text-white">Install DriveLoop TV</h3>
-      <p class="text-xs text-slate-300 leading-relaxed">
-        To run DriveLoop TV full-screen like an app on your Android phone:
-      </p>
-      <div class="text-left text-xs bg-tv-card border border-tv-border rounded-xl p-3 space-y-1.5 text-slate-200">
-        <p><strong class="text-cyan-400">1.</strong> Tap the Chrome <strong>⋮</strong> menu (top-right)</p>
-        <p><strong class="text-cyan-400">2.</strong> Tap <strong>Add to Home screen</strong></p>
-      </div>
-      <button onclick="document.getElementById('install-modal').classList.add('hidden')" class="w-full py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-xs transition">Got it</button>
-    </div>
-  </div>
-
-  <!-- APPLICATION SCRIPT -->
   <script>
-    const DEFAULT_FOLDER_ID = '1QN7BqCt1QmY-EoGXyIbfyigTm__HuGDH';
-    const STORAGE_KEY = 'driveloop_tv_live_v2';
-    const ESTIMATED_DEFAULT_DURATION_MS = 180000; // 3 min fallback per Drive video before metadata loads
+    (function () {
+      const FOLDER_ID = '1QN7BqCt1QmY-EoGXyIbfyigTm__HuGDH';
+      const STORAGE_KEY = 'driveloop_permanent_api_key';
+      const CHANNEL_EPOCH = new Date('2027-01-01T00:00:00Z').getTime();
 
-    const DEMO_VIDEOS = [
-      {
-        id: 'demo-1',
-        name: 'DriveLoop Demo — For Bigger Blazes',
-        streamUrl: 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerBlazes.mp4',
-        durationMs: 15000,
-        subVtt: `WEBVTT\n\n00:00.000 --> 00:05.000\nWelcome to DriveLoop TV — Unpausable Live Broadcast.\n\n00:05.000 --> 00:12.000\nClose this app anytime; it picks up right where the broadcast would be.`
-      },
-      {
-        id: 'demo-2',
-        name: 'DriveLoop Demo — For Bigger Escapes',
-        streamUrl: 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerEscapes.mp4',
-        durationMs: 15000,
-        subVtt: `WEBVTT\n\n00:00.000 --> 00:06.000\nZero background data usage while closed.\n\n00:06.000 --> 00:13.000\nOpen Tools to adjust Data Saver, EQ, Subtitles, or Aspect Ratio.`
-      },
-      {
-        id: 'demo-3',
-        name: 'DriveLoop Demo — For Bigger Joy',
-        streamUrl: 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerJoy.mp4',
-        durationMs: 15000,
-        subVtt: `WEBVTT\n\n00:00.000 --> 00:07.000\nYour DriveLoop TV watermark stays anchored bottom-left.`
-      }
-    ];
+      const videoEl = document.getElementById('tv-video');
+      const nowPlayingEl = document.getElementById('now-playing');
+      const setupModal = document.getElementById('setup-modal');
+      const apiKeyInput = document.getElementById('api-key-input');
+      const saveKeyBtn = document.getElementById('save-key-btn');
+      const btnCopy = document.getElementById('btn-copy');
+      const btnUnmute = document.getElementById('btn-unmute');
+      const btnFs = document.getElementById('btn-fs');
+      const btnKey = document.getElementById('btn-key');
+      const toastEl = document.getElementById('status-toast');
 
-    const state = {
-      mode: 'idle', // 'idle' | 'drive' | 'demo'
-      folderId: DEFAULT_FOLDER_ID,
-      apiKey: '',
-      playlist: [],
-      epochMs: null,
-      currentIndex: 0,
-      dataMode: 'saver',
-      sessionMB: 0,
-      lastVideoTime: 0,
-      aspect: 'contain',
-      watermark: true,
-      subtitlesEnabled: true,
-      subCues: [],
-      subOffset: 0,
-      playbackSpeed: 1,
-      extAudioActive: false,
-      extAudioOffset: 0,
-      extAudioUrl: null
-    };
+      let playlist = [];
+      let currentVideoId = null;
+      let currentStreamUrl = '';
+      let uiTimer = null;
 
-    const video = document.getElementById('broadcast-video');
-    const extAudio = document.getElementById('external-audio');
-    let audioCtx = null, gainNode = null, bassFilter = null, midFilter = null, trebleFilter = null;
-    let deferredInstallPrompt = null;
-
-    // Capture browser PWA install prompt when available
-    window.addEventListener('beforeinstallprompt', (e) => {
-      e.preventDefault();
-      deferredInstallPrompt = e;
-    });
-
-    function triggerInstallApp() {
-      if (deferredInstallPrompt) {
-        deferredInstallPrompt.prompt();
-        deferredInstallPrompt.userChoice.finally(() => {
-          deferredInstallPrompt = null;
-        });
-      } else {
-        document.getElementById('install-modal').classList.remove('hidden');
-      }
-    }
-
-    function openCurrentInVLC() {
-      const item = state.playlist[state.currentIndex];
-      if (!item || !item.streamUrl) {
-        showToast('No active video playing');
-        return;
-      }
-      const cleanUrl = item.streamUrl.replace(/^https?:\/\//i, '');
-      const intentUrl = `intent://${cleanUrl}#Intent;package=org.videolan.vlc;type=video/*;scheme=https;end`;
-      window.location.href = intentUrl;
-      showToast('Launching VLC Player...');
-    }
-
-    function copyCurrentStreamLink() {
-      const item = state.playlist[state.currentIndex];
-      if (!item || !item.streamUrl) {
-        showToast('No active video playing');
-        return;
-      }
-      const temp = document.createElement('textarea');
-      temp.value = item.streamUrl;
-      document.body.appendChild(temp);
-      temp.select();
-      try {
-        document.execCommand('copy');
-        showToast('Direct stream link copied for VLC');
-      } catch (e) {
-        showToast('Could not copy link');
-      }
-      document.body.removeChild(temp);
-    }
-
-    // =========================================================================
-    // STARTUP & PERSISTENCE
-    // =========================================================================
-    window.addEventListener('DOMContentLoaded', () => {
-      loadSavedState();
-      applyDataModeUI();
-      applyAspectUI();
-      applySpeedUI();
-      document.getElementById('watermark-toggle').checked = state.watermark;
-      toggleWatermark(state.watermark);
-      setupVideoEvents();
-      startClockTicker();
-
-      document.getElementById('input-folder-id').value = state.folderId || DEFAULT_FOLDER_ID;
-      document.getElementById('input-api-key').value = state.apiKey || '';
-
-      // If we already have a saved live playlist, tune straight in
-      if (state.playlist.length > 0 && state.epochMs) {
-        document.getElementById('connect-modal').classList.add('hidden');
-        document.getElementById('mode-pill').textContent = state.mode === 'demo' ? 'Demo Live' : 'Drive Live';
-        tuneIntoLiveBroadcast();
-      }
-    });
-
-    function loadSavedState() {
-      try {
-        const raw = localStorage.getItem(STORAGE_KEY);
-        if (!raw) return;
-        const parsed = JSON.parse(raw);
-        Object.assign(state, parsed);
-      } catch (e) {
-        console.warn('State load skipped:', e);
-      }
-    }
-
-    function saveState() {
-      try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify({
-          mode: state.mode,
-          folderId: state.folderId,
-          apiKey: state.apiKey,
-          playlist: state.playlist,
-          epochMs: state.epochMs,
-          dataMode: state.dataMode,
-          aspect: state.aspect,
-          watermark: state.watermark
-        }));
-      } catch (e) {
-        console.warn('State save skipped:', e);
-      }
-    }
-
-    function resetAppCache() {
-      localStorage.removeItem(STORAGE_KEY);
-      state.mode = 'idle';
-      state.playlist = [];
-      state.epochMs = null;
-      state.sessionMB = 0;
-      video.pause();
-      video.removeAttribute('src');
-      video.load();
-      document.getElementById('input-folder-id').value = DEFAULT_FOLDER_ID;
-      document.getElementById('input-api-key').value = '';
-      document.getElementById('mode-pill').textContent = 'Idle';
-      document.getElementById('now-playing-title').textContent = 'Cache cleared — ready to connect';
-      hideMessages();
-      document.getElementById('connect-modal').classList.remove('hidden');
-      showToast('Cache cleared & reset');
-    }
-
-    // =========================================================================
-    // GOOGLE DRIVE API v3 CONNECTION & ERROR REPORTING
-    // =========================================================================
-    async function connectAndStart() {
-      const folderId = document.getElementById('input-folder-id').value.trim();
-      const apiKey = document.getElementById('input-api-key').value.trim();
-
-      hideMessages();
-
-      if (!folderId) {
-        showConnectError('Please enter a Google Drive Folder ID.');
-        return;
-      }
-      if (!apiKey) {
-        showConnectError('Please paste your Google Drive API Key (starts with AIza...).');
-        return;
+      function showToast(msg) {
+        toastEl.textContent = msg;
+        toastEl.style.display = 'block';
+        setTimeout(() => { toastEl.style.display = 'none'; }, 2500);
       }
 
-      showConnectStatus('Fetching video list from Google Drive...');
-
-      try {
-        const q = encodeURIComponent(`'${folderId}' in parents and mimeType contains 'video/' and trashed = false`);
-        const fields = encodeURIComponent('files(id,name,mimeType,size,videoMediaMetadata)');
-        const url = `https://www.googleapis.com/drive/v3/files?q=${q}&fields=${fields}&pageSize=100&key=${encodeURIComponent(apiKey)}`;
-
-        const res = await fetch(url);
-
-        if (res.status === 403) {
-          showConnectError(
-            'Error 403 (Access Denied): Either your API key is invalid/restricted, OR the Drive folder is still set to "Restricted". Set folder sharing to "Anyone with the link" (Viewer) and ensure Google Drive API is enabled on your key.'
-          );
-          return;
-        }
-        if (res.status === 404) {
-          showConnectError(
-            'Error 404 (Folder Not Found): Double-check your Folder ID. Make sure there are no spaces or "?usp=sharing" at the end.'
-          );
-          return;
-        }
-        if (!res.ok) {
-          showConnectError(`Google Drive returned error ${res.status}. Please check your connection and try again.`);
-          return;
-        }
-
-        const data = await res.json();
-        const files = data.files || [];
-
-        if (files.length === 0) {
-          showConnectError(
-            '0 video files found in this folder. Make sure your videos (.mp4, .mkv, .webm, .mov) are uploaded directly inside this folder (not inside a sub-folder) and that sharing is set to "Anyone with the link".'
-          );
-          return;
-        }
-
-        state.mode = 'drive';
-        state.folderId = folderId;
-        state.apiKey = apiKey;
-        state.playlist = shuffleArray(files.map(f => ({
-          id: f.id,
-          name: f.name,
-          streamUrl: `https://www.googleapis.com/drive/v3/files/${f.id}?alt=media&key=${encodeURIComponent(apiKey)}`,
-          durationMs: parseInt(f.videoMediaMetadata?.durationMillis || '0', 10) || ESTIMATED_DEFAULT_DURATION_MS
-        })));
-        state.epochMs = Date.now();
-        saveState();
-
-        hideMessages();
-        document.getElementById('connect-modal').classList.add('hidden');
-        document.getElementById('mode-pill').textContent = 'Drive Live';
-        tuneIntoLiveBroadcast();
-        showToast(`Connected! ${files.length} videos live`);
-      } catch (err) {
-        showConnectError(`Network error: ${err.message || 'Could not reach Google Drive API.'}`);
-      }
-    }
-
-    function startDemoMode() {
-      hideMessages();
-      state.mode = 'demo';
-      state.playlist = shuffleArray(DEMO_VIDEOS.map(v => ({ ...v })));
-      state.epochMs = Date.now();
-      saveState();
-
-      document.getElementById('connect-modal').classList.add('hidden');
-      document.getElementById('mode-pill').textContent = 'Demo Live';
-      tuneIntoLiveBroadcast();
-      showToast('Demo Live Broadcast started');
-    }
-
-    function showConnectError(msg) {
-      document.getElementById('connect-status').classList.add('hidden');
-      const el = document.getElementById('connect-error');
-      el.textContent = msg;
-      el.classList.remove('hidden');
-    }
-
-    function showConnectStatus(msg) {
-      document.getElementById('connect-error').classList.add('hidden');
-      document.getElementById('connect-status-text').textContent = msg;
-      document.getElementById('connect-status').classList.remove('hidden');
-    }
-
-    function hideMessages() {
-      document.getElementById('connect-error').classList.add('hidden');
-      document.getElementById('connect-status').classList.add('hidden');
-    }
-
-    // =========================================================================
-    // UNPAUSABLE LIVE BROADCAST CLOCK ENGINE
-    // =========================================================================
-    function getLivePosition() {
-      const totalDurationMs = state.playlist.reduce((sum, v) => sum + (v.durationMs || ESTIMATED_DEFAULT_DURATION_MS), 0);
-      if (totalDurationMs <= 0) return { index: 0, offsetSec: 0 };
-
-      let elapsed = (Date.now() - state.epochMs) % totalDurationMs;
-      if (elapsed < 0) elapsed = 0;
-
-      for (let i = 0; i < state.playlist.length; i++) {
-        const dur = state.playlist[i].durationMs || ESTIMATED_DEFAULT_DURATION_MS;
-        if (elapsed < dur) {
-          return { index: i, offsetSec: elapsed / 1000 };
-        }
-        elapsed -= dur;
-      }
-      return { index: 0, offsetSec: 0 };
-    }
-
-    function tuneIntoLiveBroadcast() {
-      if (!state.playlist.length) return;
-      const pos = getLivePosition();
-      playIndexAtOffset(pos.index, pos.offsetSec);
-    }
-
-    function playIndexAtOffset(index, offsetSec = 0) {
-      state.currentIndex = index % state.playlist.length;
-      const item = state.playlist[state.currentIndex];
-
-      video.preload = state.dataMode === 'saver' ? 'metadata' : 'auto';
-      video.src = item.streamUrl;
-      state.lastVideoTime = offsetSec;
-
-      document.getElementById('now-playing-title').textContent = item.name;
-      document.getElementById('track-counter-badge').textContent = `${state.currentIndex + 1} / ${state.playlist.length}`;
-
-      // Load demo subtitles if present
-      if (item.subVtt) {
-        state.subCues = parseVTT(item.subVtt);
-      } else {
-        state.subCues = [];
-      }
-
-      const onMeta = () => {
-        // Save real duration if Drive didn't provide it
-        if (video.duration && isFinite(video.duration)) {
-          item.durationMs = Math.round(video.duration * 1000);
-          saveState();
-        }
-        if (offsetSec > 0 && video.duration && offsetSec < video.duration - 1) {
-          video.currentTime = offsetSec;
-        }
-        video.playbackRate = state.playbackSpeed;
-        populateEmbeddedAudioTracks();
-        video.play().catch(() => {
-          document.getElementById('tap-start-btn').classList.remove('hidden');
-        });
-        video.removeEventListener('loadedmetadata', onMeta);
-      };
-
-      video.addEventListener('loadedmetadata', onMeta);
-      video.load();
-    }
-
-    function setupVideoEvents() {
-      video.addEventListener('waiting', () => {
-        document.getElementById('buffer-overlay').classList.remove('hidden');
-        if (state.extAudioActive) extAudio.pause();
-      });
-      video.addEventListener('canplay', () => {
-        document.getElementById('buffer-overlay').classList.add('hidden');
-      });
-      video.addEventListener('playing', () => {
-        document.getElementById('buffer-overlay').classList.add('hidden');
-        document.getElementById('tap-start-btn').classList.add('hidden');
-        initWebAudio();
-        if (state.extAudioActive) {
-          syncExternalAudio(true);
-        }
-      });
-      video.addEventListener('pause', () => {
-        if (state.extAudioActive) extAudio.pause();
-      });
-      video.addEventListener('seeked', () => {
-        if (state.extAudioActive) syncExternalAudio(false);
-      });
-      video.addEventListener('ended', () => {
-        // Seamless infinite broadcast loop
-        playIndexAtOffset((state.currentIndex + 1) % state.playlist.length, 0);
-      });
-      video.addEventListener('timeupdate', () => {
-        const cur = video.currentTime || 0;
-        const delta = cur - state.lastVideoTime;
-        if (delta > 0 && delta < 3) {
-          const mbPerMin = state.dataMode === 'saver' ? 1.2 : (state.dataMode === 'balanced' ? 4.5 : 12.0);
-          state.sessionMB += (delta / 60) * mbPerMin;
-          const mbText = `${state.sessionMB.toFixed(1)} MB`;
-          document.getElementById('header-mb').textContent = mbText;
-          document.getElementById('drawer-mb').textContent = mbText;
-        }
-        state.lastVideoTime = cur;
-        renderSubtitles(cur);
-        if (state.extAudioActive && !extAudio.paused) {
-          const target = Math.max(0, cur + state.extAudioOffset);
-          if (Math.abs(extAudio.currentTime - target) > 0.35) {
-            extAudio.currentTime = target;
+      function getApiKey() {
+        const direct = localStorage.getItem(STORAGE_KEY);
+        if (direct && direct.startsWith('AIza')) return direct.trim();
+        for (let i = 0; i < localStorage.length; i++) {
+          const v = localStorage.getItem(localStorage.key(i));
+          if (v && v.startsWith('AIza') && v.length > 30) {
+            localStorage.setItem(STORAGE_KEY, v.trim());
+            return v.trim();
           }
         }
-      });
-    }
-
-    function forcePlayAndUnmute() {
-      video.muted = false;
-      updateMuteUI();
-      video.play().then(() => {
-        document.getElementById('tap-start-btn').classList.add('hidden');
-      }).catch(() => {});
-    }
-
-    function reshuffleAndRestart() {
-      if (!state.playlist.length) return;
-      state.playlist = shuffleArray([...state.playlist]);
-      state.epochMs = Date.now();
-      saveState();
-      toggleDrawer(false);
-      playIndexAtOffset(0, 0);
-      showToast('Channel reshuffled & restarted');
-    }
-
-    function startClockTicker() {
-      setInterval(() => {
-        const now = new Date();
-        document.getElementById('live-clock-text').textContent = now.toTimeString().slice(0, 8);
-      }, 1000);
-    }
-
-    // =========================================================================
-    // VLC-STYLE TOOLS: AUDIO EQ, SUBTITLES, DATA MODE, ASPECT & WATERMARK
-    // =========================================================================
-    function initWebAudio() {
-      if (audioCtx) {
-        if (audioCtx.state === 'suspended') audioCtx.resume();
-        return;
+        return '';
       }
-      try {
-        const AC = window.AudioContext || window.webkitAudioContext;
-        audioCtx = new AC();
-        const src = audioCtx.createMediaElementSource(video);
-        bassFilter = audioCtx.createBiquadFilter();
-        bassFilter.type = 'lowshelf';
-        bassFilter.frequency.value = 120;
-        midFilter = audioCtx.createBiquadFilter();
-        midFilter.type = 'peaking';
-        midFilter.frequency.value = 1000;
-        trebleFilter = audioCtx.createBiquadFilter();
-        trebleFilter.type = 'highshelf';
-        trebleFilter.frequency.value = 8000;
-        gainNode = audioCtx.createGain();
-        src.connect(bassFilter).connect(midFilter).connect(trebleFilter).connect(gainNode).connect(audioCtx.destination);
-      } catch (e) {
-        console.warn('Web Audio EQ skipped:', e);
-      }
-    }
 
-    // Embedded audioTracks switcher (if supported by browser)
-    function populateEmbeddedAudioTracks() {
-      const sel = document.getElementById('audio-track-select');
-      const countEl = document.getElementById('audio-track-count');
-      sel.innerHTML = '';
-      if (video.audioTracks && video.audioTracks.length > 0) {
-        countEl.textContent = `${video.audioTracks.length} track${video.audioTracks.length > 1 ? 's' : ''}`;
-        for (let i = 0; i < video.audioTracks.length; i++) {
-          const tr = video.audioTracks[i];
-          const opt = document.createElement('option');
-          opt.value = i;
-          opt.textContent = tr.label || tr.language || `Track ${i + 1}`;
-          opt.selected = tr.enabled;
-          sel.appendChild(opt);
+      async function fetchPlaylist(apiKey) {
+        let files = [];
+        let pageToken = '';
+        do {
+          const q = encodeURIComponent(`'${FOLDER_ID}' in parents and mimeType contains 'video/' and trashed = false`);
+          const fields = encodeURIComponent('nextPageToken,files(id,name,videoMediaMetadata(durationMillis))');
+          const token = pageToken ? `&pageToken=${pageToken}` : '';
+          const url = `https://www.googleapis.com/drive/v3/files?q=${q}&fields=${fields}&pageSize=1000&orderBy=name${token}&key=${apiKey}`;
+          const res = await fetch(url);
+          if (!res.ok) throw new Error('API Error ' + res.status);
+          const data = await res.json();
+          if (data.files) files = files.concat(data.files);
+          pageToken = data.nextPageToken || '';
+        } while (pageToken);
+
+        return files.map(f => ({
+          id: f.id,
+          name: f.name,
+          durationMs: (f.videoMediaMetadata && Number(f.videoMediaMetadata.durationMillis))
+            ? Number(f.videoMediaMetadata.durationMillis)
+            : 300000
+        }));
+      }
+
+      function getLiveSlot(list) {
+        const totalMs = list.reduce((sum, item) => sum + item.durationMs, 0);
+        if (totalMs <= 0) return null;
+        const offsetMs = ((Date.now() - CHANNEL_EPOCH) % totalMs + totalMs) % totalMs;
+        let acc = 0;
+        for (let i = 0; i < list.length; i++) {
+          if (offsetMs < acc + list[i].durationMs) {
+            return {
+              index: i,
+              video: list[i],
+              startSec: (offsetMs - acc) / 1000
+            };
+          }
+          acc += list[i].durationMs;
         }
-      } else {
-        countEl.textContent = '1 track';
-        const opt = document.createElement('option');
-        opt.value = '0';
-        opt.textContent = 'Default Embedded Audio';
-        sel.appendChild(opt);
+        return { index: 0, video: list[0], startSec: 0 };
       }
-    }
 
-    function switchEmbeddedAudioTrack(idx) {
-      const index = parseInt(idx, 10);
-      if (video.audioTracks && video.audioTracks.length > 0) {
-        for (let i = 0; i < video.audioTracks.length; i++) {
-          video.audioTracks[i].enabled = (i === index);
+      async function syncLiveTV() {
+        const apiKey = getApiKey();
+        if (!apiKey) {
+          setupModal.style.display = 'flex';
+          return;
         }
-        showToast(`Switched to Audio Track ${index + 1}`);
-      } else {
-        showToast('Only 1 embedded track exposed by browser');
+        setupModal.style.display = 'none';
+
+        try {
+          playlist = await fetchPlaylist(apiKey);
+          if (!playlist.length) {
+            nowPlayingEl.textContent = 'No videos found in folder';
+            return;
+          }
+
+          const slot = getLiveSlot(playlist);
+          if (!slot) return;
+
+          nowPlayingEl.textContent = `${slot.index + 1}/${playlist.length} • ${slot.video.name}`;
+          currentStreamUrl = `https://www.googleapis.com/drive/v3/files/${slot.video.id}?alt=media&key=${apiKey}`;
+
+          if (currentVideoId !== slot.video.id) {
+            currentVideoId = slot.video.id;
+            videoEl.src = currentStreamUrl;
+            videoEl.addEventListener('loadedmetadata', function onMeta() {
+              videoEl.removeEventListener('loadedmetadata', onMeta);
+              videoEl.currentTime = Math.min(slot.startSec, Math.max(0, videoEl.duration - 1));
+              videoEl.play().catch(() => {
+                videoEl.muted = true;
+                videoEl.play().catch(() => {});
+              });
+            });
+          } else if (Math.abs(videoEl.currentTime - slot.startSec) > 4) {
+            videoEl.currentTime = slot.startSec;
+          }
+        } catch (err) {
+          nowPlayingEl.textContent = 'Sync error — check API key / internet';
+        }
       }
-    }
 
-    // External Audio File Loader & Sync
-    function handleExternalAudioUpload(event) {
-      const file = event.target.files?.[0];
-      if (!file) return;
-      if (state.extAudioUrl) URL.revokeObjectURL(state.extAudioUrl);
-      state.extAudioUrl = URL.createObjectURL(file);
-      extAudio.src = state.extAudioUrl;
-      extAudio.playbackRate = state.playbackSpeed;
-      state.extAudioActive = true;
+      // Move to the next live slot automatically when a video ends
+      videoEl.addEventListener('ended', syncLiveTV);
 
-      // Mute embedded video audio automatically
-      video.muted = true;
-      updateMuteUI();
-
-      document.getElementById('ext-audio-name').textContent = file.name;
-      document.getElementById('ext-audio-status').classList.remove('hidden');
-      document.getElementById('clear-ext-audio-btn').classList.remove('hidden');
-
-      syncExternalAudio(true);
-      showToast(`External audio loaded: ${file.name}`);
-    }
-
-    function clearExternalAudio() {
-      state.extAudioActive = false;
-      extAudio.pause();
-      extAudio.removeAttribute('src');
-      if (state.extAudioUrl) {
-        URL.revokeObjectURL(state.extAudioUrl);
-        state.extAudioUrl = null;
-      }
-      video.muted = false;
-      updateMuteUI();
-      document.getElementById('ext-audio-status').classList.add('hidden');
-      document.getElementById('clear-ext-audio-btn').classList.add('hidden');
-      showToast('Restored embedded video audio');
-    }
-
-    function updateExternalAudioOffset(val) {
-      state.extAudioOffset = parseFloat(val);
-      document.getElementById('ext-audio-offset-lbl').textContent = `${state.extAudioOffset > 0 ? '+' : ''}${state.extAudioOffset.toFixed(1)}s`;
-      if (state.extAudioActive) syncExternalAudio(false);
-    }
-
-    function syncExternalAudio(shouldPlay) {
-      if (!state.extAudioActive) return;
-      const target = Math.max(0, (video.currentTime || 0) + state.extAudioOffset);
-      try {
-        extAudio.currentTime = target;
-      } catch (e) {}
-      extAudio.playbackRate = state.playbackSpeed;
-      if (shouldPlay && !video.paused) {
-        extAudio.play().catch(() => {});
-      }
-    }
-
-    function setPlaybackSpeed(speed) {
-      state.playbackSpeed = speed;
-      video.playbackRate = speed;
-      if (state.extAudioActive) extAudio.playbackRate = speed;
-      applySpeedUI();
-      showToast(`Playback speed: ${speed}x`);
-    }
-
-    function applySpeedUI() {
-      document.getElementById('speed-lbl').textContent = `${state.playbackSpeed}x`;
-      document.querySelectorAll('.speed-btn').forEach(btn => {
-        const active = parseFloat(btn.dataset.speed) === state.playbackSpeed;
-        btn.className = `speed-btn py-2 rounded-lg border text-[11px] font-semibold ${active ? 'bg-cyan-600 border-cyan-400 text-white' : 'bg-tv-surface border-tv-border text-slate-300'}`;
+      // Save API key once
+      saveKeyBtn.addEventListener('click', () => {
+        const val = apiKeyInput.value.trim();
+        if (!val.startsWith('AIza')) {
+          showToast('Enter a valid API key');
+          return;
+        }
+        localStorage.setItem(STORAGE_KEY, val);
+        setupModal.style.display = 'none';
+        syncLiveTV();
       });
-    }
 
-    function setAspect(mode) {
-      state.aspect = mode;
-      video.className = `fit-${mode} bg-black`;
-      applyAspectUI();
-      saveState();
-    }
-
-    function applyAspectUI() {
-      document.querySelectorAll('.aspect-btn').forEach(btn => {
-        const active = btn.dataset.aspect === state.aspect;
-        btn.className = `aspect-btn py-2 rounded-lg border text-[11px] font-semibold ${active ? 'bg-cyan-600 border-cyan-400 text-white' : 'bg-tv-surface border-tv-border text-slate-300'}`;
+      btnKey.addEventListener('click', () => {
+        apiKeyInput.value = getApiKey();
+        setupModal.style.display = 'flex';
       });
-    }
 
-    function toggleWatermark(show) {
-      state.watermark = show;
-      document.getElementById('tv-watermark').classList.toggle('opacity-0', !show);
-      saveState();
-    }
+      btnUnmute.addEventListener('click', () => {
+        videoEl.muted = !videoEl.muted;
+        btnUnmute.textContent = videoEl.muted ? 'Muted' : 'Audio';
+        videoEl.play().catch(() => {});
+      });
 
-    function toggleMute() {
-      if (state.extAudioActive) {
-        extAudio.muted = !extAudio.muted;
-        updateMuteUI();
-        showToast(extAudio.muted ? 'External Audio Muted' : 'External Audio Unmuted');
-      } else {
-        video.muted = !video.muted;
-        updateMuteUI();
-        showToast(video.muted ? 'Muted' : 'Unmuted');
+      btnCopy.addEventListener('click', () => {
+        if (!currentStreamUrl) return;
+        navigator.clipboard.writeText(currentStreamUrl)
+          .then(() => showToast('Link copied! Open in VLC'))
+          .catch(() => showToast('Copy failed'));
+      });
+
+      // Clean fullscreen toggle
+      function toggleFullscreen() {
+        const isFs = !!(document.fullscreenElement || document.webkitFullscreenElement);
+        if (!isFs) {
+          const el = document.documentElement;
+          if (el.requestFullscreen) el.requestFullscreen();
+          else if (el.webkitRequestFullscreen) el.webkitRequestFullscreen();
+        } else {
+          if (document.exitFullscreen) document.exitFullscreen();
+          else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
+        }
       }
-    }
+      btnFs.addEventListener('click', toggleFullscreen);
 
-    function updateMuteUI() {
-      const isMuted = state.extAudioActive ? extAudio.muted : video.muted;
-      document.getElementById('mute-btn').innerHTML = isMuted
-        ? '<i class="fa-solid fa-volume-xmark text-red-400 text-sm"></i>'
-        : '<i class="fa-solid fa-volume-high text-sm"></i>';
-    }
-
-    function toggleFullscreen() {
-      if (!document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => {});
-      else document.exitFullscreen?.().catch(() => {});
-    }
-
-    function toggleDrawer(open, section = null) {
-      const drawer = document.getElementById('tools-drawer');
-      drawer.classList.toggle('hidden', !open);
-      if (open && section === 'audio') {
-        setTimeout(() => {
-          document.getElementById('audio-controls-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-        }, 60);
+      function updateFsClass() {
+        const isFs = !!(document.fullscreenElement || document.webkitFullscreenElement);
+        document.body.classList.toggle('clean-fs', isFs);
+        document.body.classList.remove('show-ui');
       }
-    }
+      document.addEventListener('fullscreenchange', updateFsClass);
+      document.addEventListener('webkitfullscreenchange', updateFsClass);
 
-    function updateMuteUI() {
-      document.getElementById('mute-btn').innerHTML = video.muted
-        ? '<i class="fa-solid fa-volume-xmark text-red-400 text-sm"></i>'
-        : '<i class="fa-solid fa-volume-high text-sm"></i>';
-    }
+      document.addEventListener('pointerdown', () => {
+        if (!document.body.classList.contains('clean-fs')) return;
+        document.body.classList.add('show-ui');
+        clearTimeout(uiTimer);
+        uiTimer = setTimeout(() => document.body.classList.remove('show-ui'), 3000);
+      });
 
-    function toggleFullscreen() {
-      if (!document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => {});
-      else document.exitFullscreen?.().catch(() => {});
-    }
+      // Re-sync whenever returning to the app
+      document.addEventListener('visibilitychange', () => {
+        if (!document.hidden) syncLiveTV();
+      });
 
-    function toggleDrawer(open) {
-      document.getElementById('tools-drawer').classList.toggle('hidden', !open);
-    }
-
-    function openConnectionModal() {
-      toggleDrawer(false);
-      hideMessages();
-      document.getElementById('connect-modal').classList.remove('hidden');
-    }
-
-    function shuffleArray(arr) {
-      for (let i = arr.length - 1; i > 0; i--) {
-        const j = Math.floor(Math.random() * (i + 1));
-        [arr[i], arr[j]] = [arr[j], arr[i]];
-      }
-      return arr;
-    }
-
-    let toastTimer = null;
-    function showToast(msg) {
-      const el = document.getElementById('toast');
-      el.textContent = msg;
-      el.classList.remove('hidden');
-      clearTimeout(toastTimer);
-      toastTimer = setTimeout(() => el.classList.add('hidden'), 1800);
-    }
+      syncLiveTV();
+    })();
   </script>
-<style>
-  /* Clean fullscreen: hide UI chrome and show only video + watermark */
-  body.tv-clean-fullscreen header,
-  body.tv-clean-fullscreen nav,
-  body.tv-clean-fullscreen .controls,
-  body.tv-clean-fullscreen .top-bar,
-  body.tv-clean-fullscreen .bottom-bar,
-  body.tv-clean-fullscreen #header,
-  body.tv-clean-fullscreen #controls {
-    opacity: 0 !important;
-    pointer-events: none !important;
-    transition: opacity 0.3s ease !important;
-  }
-
-  /* Temporarily show controls when user taps the screen */
-  body.tv-clean-fullscreen.tv-show-ui header,
-  body.tv-clean-fullscreen.tv-show-ui nav,
-  body.tv-clean-fullscreen.tv-show-ui .controls,
-  body.tv-clean-fullscreen.tv-show-ui .top-bar,
-  body.tv-clean-fullscreen.tv-show-ui .bottom-bar,
-  body.tv-clean-fullscreen.tv-show-ui #header,
-  body.tv-clean-fullscreen.tv-show-ui #controls {
-    opacity: 1 !important;
-    pointer-events: auto !important;
-  }
-
-  /* Stretch video to fill the screen */
-  body.tv-clean-fullscreen video {
-    position: fixed !important;
-    inset: 0 !important;
-    width: 100vw !important;
-    height: 100vh !important;
-    object-fit: contain !important;
-    background: #000 !important;
-    z-index: 9990 !important;
-  }
-
-  /* Bottom-left DriveLoop TV watermark */
-  #tv-clean-watermark {
-    position: fixed;
-    left: 16px;
-    bottom: 16px;
-    z-index: 9999;
-    font-family: system-ui, -apple-system, sans-serif;
-    font-size: 13px;
-    font-weight: 700;
-    letter-spacing: 0.4px;
-    color: rgba(255, 255, 255, 0.85);
-    background: rgba(10, 14, 23, 0.55);
-    border: 1px solid rgba(255, 255, 255, 0.16);
-    padding: 5px 10px;
-    border-radius: 8px;
-    pointer-events: none;
-    display: none;
-    backdrop-filter: blur(4px);
-  }
-
-  body.tv-clean-fullscreen #tv-clean-watermark {
-    display: block;
-  }
-</style>
-
-<div id="tv-clean-watermark">DriveLoop TV</div>
-
-<script>
-(function () {
-  // === 1. DYNAMIC REAL-TIME BROADCAST SYNC ===
-  const CHANNEL_EPOCH = new Date('2027-01-01T00:00:00Z').getTime();
-  const FOLDER_ID = '1QN7BqCt1QmY-EoGXyIbfyigTm__HuGDH';
-
-  function getStoredApiKey() {
-    for (let i = 0; i < localStorage.length; i++) {
-      const k = localStorage.key(i);
-      const v = localStorage.getItem(k);
-      if (v && v.startsWith('AIza') && v.length > 30) return v.trim();
-    }
-    return null;
-  }
-
-  async function fetchAllDriveVideosWithDuration(apiKey) {
-    let files = [];
-    let pageToken = '';
-
-    do {
-      const query = encodeURIComponent(`'${FOLDER_ID}' in parents and mimeType contains 'video/' and trashed = false`);
-      const fields = encodeURIComponent('nextPageToken,files(id,name,mimeType,videoMediaMetadata(durationMillis))');
-      const tokenPart = pageToken ? `&pageToken=${pageToken}` : '';
-      const url = `https://www.googleapis.com/drive/v3/files?q=${query}&fields=${fields}&pageSize=1000&orderBy=name${tokenPart}&key=${apiKey}`;
-
-      const res = await fetch(url);
-      if (!res.ok) throw new Error('Drive API Error: ' + res.status);
-      const data = await res.json();
-      if (data.files) files = files.concat(data.files);
-      pageToken = data.nextPageToken || '';
-    } while (pageToken);
-
-    // Fallback duration: 5 minutes (300000 ms) if metadata is missing
-    return files.map(f => ({
-      id: f.id,
-      name: f.name,
-      durationMs: (f.videoMediaMetadata && Number(f.videoMediaMetadata.durationMillis))
-        ? Number(f.videoMediaMetadata.durationMillis)
-        : 300000
-    }));
-  }
-
-  function calculateLiveSlot(playlist) {
-    const totalCycleMs = playlist.reduce((sum, item) => sum + item.durationMs, 0);
-    if (totalCycleMs <= 0) return null;
-
-    const nowMs = Date.now();
-    const offsetMs = ((nowMs - CHANNEL_EPOCH) % totalCycleMs + totalCycleMs) % totalCycleMs;
-
-    let running = 0;
-    for (let i = 0; i < playlist.length; i++) {
-      const item = playlist[i];
-      if (offsetMs < running + item.durationMs) {
-        return {
-          index: i,
-          video: item,
-          startSeconds: (offsetMs - running) / 1000,
-          totalCount: playlist.length
-        };
-      }
-      running += item.durationMs;
-    }
-    return { index: 0, video: playlist[0], startSeconds: 0, totalCount: playlist.length };
-  }
-
-  let currentPlayingId = null;
-
-  async function syncDynamicBroadcast() {
-    const apiKey = getStoredApiKey();
-    const videoEl = document.querySelector('video');
-    if (!apiKey || !videoEl) return;
-
-    try {
-      const playlist = await fetchAllDriveVideosWithDuration(apiKey);
-      if (!playlist.length) return;
-
-      const slot = calculateLiveSlot(playlist);
-      if (!slot) return;
-
-      const streamUrl = `https://www.googleapis.com/drive/v3/files/${slot.video.id}?alt=media&key=${apiKey}`;
-
-      if (currentPlayingId !== slot.video.id) {
-        currentPlayingId = slot.video.id;
-        videoEl.src = streamUrl;
-        videoEl.addEventListener('loadedmetadata', function onMeta() {
-          videoEl.removeEventListener('loadedmetadata', onMeta);
-          videoEl.currentTime = Math.min(slot.startSeconds, Math.max(0, videoEl.duration - 1));
-          videoEl.play().catch(() => {});
-        });
-      } else if (Math.abs(videoEl.currentTime - slot.startSeconds) > 4) {
-        videoEl.currentTime = slot.startSeconds;
-      }
-    } catch (err) {
-      console.warn('Dynamic Broadcast Sync error:', err);
-    }
-  }
-
-  // === 2. CLEAN FULLSCREEN MODE ===
-  let uiHideTimer = null;
-
-  function showUiTemporarily() {
-    if (!document.body.classList.contains('tv-clean-fullscreen')) return;
-    document.body.classList.add('tv-show-ui');
-    clearTimeout(uiHideTimer);
-    uiHideTimer = setTimeout(() => {
-      document.body.classList.remove('tv-show-ui');
-    }, 3000);
-  }
-
-  function updateFullscreenState() {
-    const isFs = !!(document.fullscreenElement || document.webkitFullscreenElement);
-    document.body.classList.toggle('tv-clean-fullscreen', isFs);
-    if (isFs) {
-      document.body.classList.remove('tv-show-ui');
-    } else {
-      document.body.classList.remove('tv-show-ui');
-      clearTimeout(uiHideTimer);
-    }
-  }
-
-  document.addEventListener('fullscreenchange', updateFullscreenState);
-  document.addEventListener('webkitfullscreenchange', updateFullscreenState);
-  document.addEventListener('pointerdown', showUiTemporarily);
-
-  // Sync on app load and when returning from background
-  window.addEventListener('load', () => {
-    setTimeout(syncDynamicBroadcast, 2000);
-  });
-  document.addEventListener('visibilitychange', () => {
-    if (!document.hidden) syncDynamicBroadcast();
-  });
-})();
-</script>
+</body>
 </html>
