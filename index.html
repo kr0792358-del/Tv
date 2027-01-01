@@ -1156,5 +1156,201 @@
       toastTimer = setTimeout(() => el.classList.add('hidden'), 1800);
     }
   </script>
-</body>
+<style>
+  /* Clean fullscreen: hide UI chrome and show only video + watermark */
+  body.tv-clean-fullscreen header,
+  body.tv-clean-fullscreen nav,
+  body.tv-clean-fullscreen .controls,
+  body.tv-clean-fullscreen .top-bar,
+  body.tv-clean-fullscreen .bottom-bar,
+  body.tv-clean-fullscreen #header,
+  body.tv-clean-fullscreen #controls {
+    opacity: 0 !important;
+    pointer-events: none !important;
+    transition: opacity 0.3s ease !important;
+  }
+
+  /* Temporarily show controls when user taps the screen */
+  body.tv-clean-fullscreen.tv-show-ui header,
+  body.tv-clean-fullscreen.tv-show-ui nav,
+  body.tv-clean-fullscreen.tv-show-ui .controls,
+  body.tv-clean-fullscreen.tv-show-ui .top-bar,
+  body.tv-clean-fullscreen.tv-show-ui .bottom-bar,
+  body.tv-clean-fullscreen.tv-show-ui #header,
+  body.tv-clean-fullscreen.tv-show-ui #controls {
+    opacity: 1 !important;
+    pointer-events: auto !important;
+  }
+
+  /* Stretch video to fill the screen */
+  body.tv-clean-fullscreen video {
+    position: fixed !important;
+    inset: 0 !important;
+    width: 100vw !important;
+    height: 100vh !important;
+    object-fit: contain !important;
+    background: #000 !important;
+    z-index: 9990 !important;
+  }
+
+  /* Bottom-left DriveLoop TV watermark */
+  #tv-clean-watermark {
+    position: fixed;
+    left: 16px;
+    bottom: 16px;
+    z-index: 9999;
+    font-family: system-ui, -apple-system, sans-serif;
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 0.4px;
+    color: rgba(255, 255, 255, 0.85);
+    background: rgba(10, 14, 23, 0.55);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    padding: 5px 10px;
+    border-radius: 8px;
+    pointer-events: none;
+    display: none;
+    backdrop-filter: blur(4px);
+  }
+
+  body.tv-clean-fullscreen #tv-clean-watermark {
+    display: block;
+  }
+</style>
+
+<div id="tv-clean-watermark">DriveLoop TV</div>
+
+<script>
+(function () {
+  // === 1. DYNAMIC REAL-TIME BROADCAST SYNC ===
+  const CHANNEL_EPOCH = new Date('2027-01-01T00:00:00Z').getTime();
+  const FOLDER_ID = '1QN7BqCt1QmY-EoGXyIbfyigTm__HuGDH';
+
+  function getStoredApiKey() {
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      const v = localStorage.getItem(k);
+      if (v && v.startsWith('AIza') && v.length > 30) return v.trim();
+    }
+    return null;
+  }
+
+  async function fetchAllDriveVideosWithDuration(apiKey) {
+    let files = [];
+    let pageToken = '';
+
+    do {
+      const query = encodeURIComponent(`'${FOLDER_ID}' in parents and mimeType contains 'video/' and trashed = false`);
+      const fields = encodeURIComponent('nextPageToken,files(id,name,mimeType,videoMediaMetadata(durationMillis))');
+      const tokenPart = pageToken ? `&pageToken=${pageToken}` : '';
+      const url = `https://www.googleapis.com/drive/v3/files?q=${query}&fields=${fields}&pageSize=1000&orderBy=name${tokenPart}&key=${apiKey}`;
+
+      const res = await fetch(url);
+      if (!res.ok) throw new Error('Drive API Error: ' + res.status);
+      const data = await res.json();
+      if (data.files) files = files.concat(data.files);
+      pageToken = data.nextPageToken || '';
+    } while (pageToken);
+
+    // Fallback duration: 5 minutes (300000 ms) if metadata is missing
+    return files.map(f => ({
+      id: f.id,
+      name: f.name,
+      durationMs: (f.videoMediaMetadata && Number(f.videoMediaMetadata.durationMillis))
+        ? Number(f.videoMediaMetadata.durationMillis)
+        : 300000
+    }));
+  }
+
+  function calculateLiveSlot(playlist) {
+    const totalCycleMs = playlist.reduce((sum, item) => sum + item.durationMs, 0);
+    if (totalCycleMs <= 0) return null;
+
+    const nowMs = Date.now();
+    const offsetMs = ((nowMs - CHANNEL_EPOCH) % totalCycleMs + totalCycleMs) % totalCycleMs;
+
+    let running = 0;
+    for (let i = 0; i < playlist.length; i++) {
+      const item = playlist[i];
+      if (offsetMs < running + item.durationMs) {
+        return {
+          index: i,
+          video: item,
+          startSeconds: (offsetMs - running) / 1000,
+          totalCount: playlist.length
+        };
+      }
+      running += item.durationMs;
+    }
+    return { index: 0, video: playlist[0], startSeconds: 0, totalCount: playlist.length };
+  }
+
+  let currentPlayingId = null;
+
+  async function syncDynamicBroadcast() {
+    const apiKey = getStoredApiKey();
+    const videoEl = document.querySelector('video');
+    if (!apiKey || !videoEl) return;
+
+    try {
+      const playlist = await fetchAllDriveVideosWithDuration(apiKey);
+      if (!playlist.length) return;
+
+      const slot = calculateLiveSlot(playlist);
+      if (!slot) return;
+
+      const streamUrl = `https://www.googleapis.com/drive/v3/files/${slot.video.id}?alt=media&key=${apiKey}`;
+
+      if (currentPlayingId !== slot.video.id) {
+        currentPlayingId = slot.video.id;
+        videoEl.src = streamUrl;
+        videoEl.addEventListener('loadedmetadata', function onMeta() {
+          videoEl.removeEventListener('loadedmetadata', onMeta);
+          videoEl.currentTime = Math.min(slot.startSeconds, Math.max(0, videoEl.duration - 1));
+          videoEl.play().catch(() => {});
+        });
+      } else if (Math.abs(videoEl.currentTime - slot.startSeconds) > 4) {
+        videoEl.currentTime = slot.startSeconds;
+      }
+    } catch (err) {
+      console.warn('Dynamic Broadcast Sync error:', err);
+    }
+  }
+
+  // === 2. CLEAN FULLSCREEN MODE ===
+  let uiHideTimer = null;
+
+  function showUiTemporarily() {
+    if (!document.body.classList.contains('tv-clean-fullscreen')) return;
+    document.body.classList.add('tv-show-ui');
+    clearTimeout(uiHideTimer);
+    uiHideTimer = setTimeout(() => {
+      document.body.classList.remove('tv-show-ui');
+    }, 3000);
+  }
+
+  function updateFullscreenState() {
+    const isFs = !!(document.fullscreenElement || document.webkitFullscreenElement);
+    document.body.classList.toggle('tv-clean-fullscreen', isFs);
+    if (isFs) {
+      document.body.classList.remove('tv-show-ui');
+    } else {
+      document.body.classList.remove('tv-show-ui');
+      clearTimeout(uiHideTimer);
+    }
+  }
+
+  document.addEventListener('fullscreenchange', updateFullscreenState);
+  document.addEventListener('webkitfullscreenchange', updateFullscreenState);
+  document.addEventListener('pointerdown', showUiTemporarily);
+
+  // Sync on app load and when returning from background
+  window.addEventListener('load', () => {
+    setTimeout(syncDynamicBroadcast, 2000);
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) syncDynamicBroadcast();
+  });
+})();
+</script>
 </html>
