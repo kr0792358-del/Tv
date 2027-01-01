@@ -18,7 +18,7 @@
       overflow: hidden;
     }
 
-    /* Main video player */
+    /* Fullscreen video player */
     #tv-video {
       position: fixed;
       inset: 0;
@@ -29,7 +29,7 @@
       z-index: 1;
     }
 
-    /* Bottom-left permanent watermark */
+    /* Bottom-left persistent watermark */
     #watermark {
       position: fixed;
       left: 16px;
@@ -38,7 +38,7 @@
       font-size: 13px;
       font-weight: 700;
       letter-spacing: 0.4px;
-      color: rgba(255, 255, 255, 0.88);
+      color: rgba(255, 255, 255, 0.9);
       background: rgba(10, 14, 23, 0.58);
       border: 1px solid rgba(255, 255, 255, 0.16);
       padding: 5px 10px;
@@ -47,7 +47,7 @@
       backdrop-filter: blur(4px);
     }
 
-    /* Top bar UI (auto-hides in fullscreen) */
+    /* Top control bar */
     #top-bar {
       position: fixed;
       top: 0;
@@ -59,7 +59,7 @@
       justify-content: space-between;
       gap: 8px;
       padding: 12px 14px;
-      background: linear-gradient(to bottom, rgba(0,0,0,0.82), rgba(0,0,0,0));
+      background: linear-gradient(to bottom, rgba(0, 0, 0, 0.86), rgba(0, 0, 0, 0));
       transition: opacity 0.3s ease;
     }
 
@@ -70,10 +70,11 @@
       background: rgba(239, 68, 68, 0.22);
       border: 1px solid rgba(239, 68, 68, 0.55);
       color: #fca5a5;
-      font-size: 12px;
+      font-size: 11px;
       font-weight: 700;
-      padding: 4px 9px;
+      padding: 4px 8px;
       border-radius: 999px;
+      flex-shrink: 0;
     }
     .live-dot {
       width: 7px;
@@ -86,7 +87,7 @@
       flex: 1;
       min-width: 0;
       font-size: 12px;
-      color: rgba(255,255,255,0.85);
+      color: rgba(255, 255, 255, 0.88);
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
@@ -96,18 +97,43 @@
       display: flex;
       align-items: center;
       gap: 6px;
+      flex-shrink: 0;
     }
-    .btn {
-      background: rgba(15, 23, 42, 0.78);
+    .btn, .select-track {
+      background: rgba(15, 23, 42, 0.82);
       color: #fff;
-      border: 1px solid rgba(255, 255, 255, 0.2);
+      border: 1px solid rgba(255, 255, 255, 0.22);
       border-radius: 8px;
-      padding: 6px 10px;
+      padding: 6px 9px;
       font-size: 12px;
       font-weight: 600;
       cursor: pointer;
     }
     .btn:active { transform: scale(0.96); }
+    .select-track { max-width: 110px; }
+
+    /* Center unmute prompt when browser/WebView forces muted autoplay */
+    #unmute-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 25;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      pointer-events: none;
+    }
+    #unmute-overlay button {
+      pointer-events: auto;
+      background: rgba(37, 99, 235, 0.92);
+      color: #fff;
+      border: 1px solid rgba(255, 255, 255, 0.35);
+      border-radius: 999px;
+      padding: 10px 20px;
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+    }
 
     /* Clean fullscreen mode: hide top bar unless user taps */
     body.clean-fs #top-bar {
@@ -119,7 +145,7 @@
       pointer-events: auto;
     }
 
-    /* API key setup screen (shown only once) */
+    /* One-time API key setup screen */
     #setup-modal {
       position: fixed;
       inset: 0;
@@ -134,7 +160,7 @@
       width: 100%;
       max-width: 380px;
       background: #111827;
-      border: 1px solid rgba(255,255,255,0.12);
+      border: 1px solid rgba(255, 255, 255, 0.14);
       border-radius: 16px;
       padding: 22px;
     }
@@ -167,8 +193,8 @@
       right: 14px;
       bottom: 16px;
       z-index: 40;
-      background: rgba(15, 23, 42, 0.85);
-      border: 1px solid rgba(255,255,255,0.16);
+      background: rgba(15, 23, 42, 0.9);
+      border: 1px solid rgba(255, 255, 255, 0.18);
       padding: 6px 10px;
       border-radius: 8px;
       font-size: 12px;
@@ -179,18 +205,25 @@
 </head>
 <body>
 
-  <video id="tv-video" playsinline autoplay></video>
+  <video id="tv-video" playsinline webkit-playsinline autoplay preload="auto"></video>
 
   <div id="watermark">DriveLoop TV</div>
+
+  <div id="unmute-overlay">
+    <button id="btn-tap-sound">Tap for Audio</button>
+  </div>
 
   <div id="top-bar">
     <div class="live-pill"><span class="live-dot"></span>LIVE</div>
     <div id="now-playing">Connecting...</div>
     <div class="btn-group">
-      <button class="btn" id="btn-copy">VLC Link</button>
-      <button class="btn" id="btn-unmute">Audio</button>
-      <button class="btn" id="btn-fs">Fullscreen</button>
-      <button class="btn" id="btn-key" title="Change API Key">Key</button>
+      <select class="select-track" id="audio-track-select" title="Audio Track">
+        <option value="">Track</option>
+      </select>
+      <button class="btn" id="btn-audio">Audio</button>
+      <button class="btn" id="btn-copy">VLC</button>
+      <button class="btn" id="btn-fs">Full</button>
+      <button class="btn" id="btn-key">Key</button>
     </div>
   </div>
 
@@ -207,8 +240,10 @@
 
   <script>
     (function () {
+      // === CONFIGURATION ===
       const FOLDER_ID = '1QN7BqCt1QmY-EoGXyIbfyigTm__HuGDH';
       const STORAGE_KEY = 'driveloop_permanent_api_key';
+      const DURATION_CACHE_KEY = 'driveloop_duration_cache_v1';
       const CHANNEL_EPOCH = new Date('2027-01-01T00:00:00Z').getTime();
 
       const videoEl = document.getElementById('tv-video');
@@ -216,8 +251,11 @@
       const setupModal = document.getElementById('setup-modal');
       const apiKeyInput = document.getElementById('api-key-input');
       const saveKeyBtn = document.getElementById('save-key-btn');
+      const unmuteOverlay = document.getElementById('unmute-overlay');
+      const btnTapSound = document.getElementById('btn-tap-sound');
+      const btnAudio = document.getElementById('btn-audio');
+      const trackSelect = document.getElementById('audio-track-select');
       const btnCopy = document.getElementById('btn-copy');
-      const btnUnmute = document.getElementById('btn-unmute');
       const btnFs = document.getElementById('btn-fs');
       const btnKey = document.getElementById('btn-key');
       const toastEl = document.getElementById('status-toast');
@@ -230,9 +268,26 @@
       function showToast(msg) {
         toastEl.textContent = msg;
         toastEl.style.display = 'block';
-        setTimeout(() => { toastEl.style.display = 'none'; }, 2500);
+        setTimeout(() => { toastEl.style.display = 'none'; }, 2600);
       }
 
+      // === DURATION CACHE FOR HIGH-ACCURACY REAL-TIME SYNC ===
+      function loadDurationCache() {
+        try {
+          return JSON.parse(localStorage.getItem(DURATION_CACHE_KEY) || '{}');
+        } catch (e) {
+          return {};
+        }
+      }
+
+      function saveRealDuration(videoId, seconds) {
+        if (!videoId || !seconds || !isFinite(seconds) || seconds <= 1) return;
+        const cache = loadDurationCache();
+        cache[videoId] = Math.round(seconds * 1000);
+        localStorage.setItem(DURATION_CACHE_KEY, JSON.stringify(cache));
+      }
+
+      // === PERMANENT API KEY STORAGE ===
       function getApiKey() {
         const direct = localStorage.getItem(STORAGE_KEY);
         if (direct && direct.startsWith('AIza')) return direct.trim();
@@ -246,14 +301,73 @@
         return '';
       }
 
+      // === AUDIO TRACK MANAGEMENT ===
+      function refreshAudioTracks() {
+        trackSelect.innerHTML = '';
+        const tracks = videoEl.audioTracks;
+
+        if (tracks && tracks.length > 0) {
+          trackSelect.style.display = 'inline-block';
+          for (let i = 0; i < tracks.length; i++) {
+            const t = tracks[i];
+            const opt = document.createElement('option');
+            opt.value = String(i);
+            const label = t.label || t.language || `Track ${i + 1}`;
+            opt.textContent = label;
+            if (t.enabled) opt.selected = true;
+            trackSelect.appendChild(opt);
+          }
+        } else {
+          const opt = document.createElement('option');
+          opt.value = '';
+          opt.textContent = 'Default';
+          trackSelect.appendChild(opt);
+        }
+      }
+
+      trackSelect.addEventListener('change', () => {
+        const tracks = videoEl.audioTracks;
+        const idx = Number(trackSelect.value);
+        if (!tracks || isNaN(idx)) {
+          showToast('Use VLC button to switch track');
+          return;
+        }
+        for (let i = 0; i < tracks.length; i++) {
+          tracks[i].enabled = (i === idx);
+        }
+        showToast('Audio track changed');
+      });
+
+      function enableAudio() {
+        videoEl.muted = false;
+        videoEl.volume = 1.0;
+        btnAudio.textContent = 'Audio ON';
+        unmuteOverlay.style.display = 'none';
+        videoEl.play().catch(() => {});
+      }
+
+      btnTapSound.addEventListener('click', enableAudio);
+      btnAudio.addEventListener('click', () => {
+        if (videoEl.muted) {
+          enableAudio();
+        } else {
+          videoEl.muted = true;
+          btnAudio.textContent = 'Muted';
+        }
+      });
+
+      // === FETCH ALL VIDEOS WITH ACCURATE DURATIONS ===
       async function fetchPlaylist(apiKey) {
+        const durationCache = loadDurationCache();
         let files = [];
         let pageToken = '';
+
         do {
           const q = encodeURIComponent(`'${FOLDER_ID}' in parents and mimeType contains 'video/' and trashed = false`);
           const fields = encodeURIComponent('nextPageToken,files(id,name,videoMediaMetadata(durationMillis))');
           const token = pageToken ? `&pageToken=${pageToken}` : '';
           const url = `https://www.googleapis.com/drive/v3/files?q=${q}&fields=${fields}&pageSize=1000&orderBy=name${token}&key=${apiKey}`;
+
           const res = await fetch(url);
           if (!res.ok) throw new Error('API Error ' + res.status);
           const data = await res.json();
@@ -261,34 +375,64 @@
           pageToken = data.nextPageToken || '';
         } while (pageToken);
 
-        return files.map(f => ({
-          id: f.id,
-          name: f.name,
-          durationMs: (f.videoMediaMetadata && Number(f.videoMediaMetadata.durationMillis))
-            ? Number(f.videoMediaMetadata.durationMillis)
-            : 300000
-        }));
+        return files.map(f => {
+          const apiMs = (f.videoMediaMetadata && Number(f.videoMediaMetadata.durationMillis)) || 0;
+          const cachedMs = durationCache[f.id] || 0;
+          const finalMs = apiMs > 0 ? apiMs : (cachedMs > 0 ? cachedMs : 300000);
+          return {
+            id: f.id,
+            name: f.name,
+            durationMs: finalMs
+          };
+        });
       }
 
+      // === REAL-TIME WALL-CLOCK CALCULATION ===
       function getLiveSlot(list) {
         const totalMs = list.reduce((sum, item) => sum + item.durationMs, 0);
         if (totalMs <= 0) return null;
-        const offsetMs = ((Date.now() - CHANNEL_EPOCH) % totalMs + totalMs) % totalMs;
-        let acc = 0;
+
+        const nowMs = Date.now();
+        const offsetMs = ((nowMs - CHANNEL_EPOCH) % totalMs + totalMs) % totalMs;
+        let running = 0;
+
         for (let i = 0; i < list.length; i++) {
-          if (offsetMs < acc + list[i].durationMs) {
+          const item = list[i];
+          if (offsetMs < running + item.durationMs) {
             return {
               index: i,
-              video: list[i],
-              startSec: (offsetMs - acc) / 1000
+              video: item,
+              startSec: (offsetMs - running) / 1000
             };
           }
-          acc += list[i].durationMs;
+          running += item.durationMs;
         }
         return { index: 0, video: list[0], startSec: 0 };
       }
 
-      async function syncLiveTV() {
+      function applyPlaybackWithAudio(startSec) {
+        const target = Math.min(startSec, Math.max(0, (videoEl.duration || startSec + 1) - 1));
+        videoEl.currentTime = target;
+        videoEl.muted = false;
+        videoEl.volume = 1.0;
+
+        const playPromise = videoEl.play();
+        if (playPromise && typeof playPromise.then === 'function') {
+          playPromise.then(() => {
+            btnAudio.textContent = 'Audio ON';
+            unmuteOverlay.style.display = 'none';
+          }).catch(() => {
+            // Fallback if WebView blocks unmuted autoplay
+            videoEl.muted = true;
+            btnAudio.textContent = 'Muted';
+            unmuteOverlay.style.display = 'flex';
+            videoEl.play().catch(() => {});
+          });
+        }
+      }
+
+      // === SYNC ENGINE ===
+      async function syncLiveTV(forceRefetch) {
         const apiKey = getApiKey();
         if (!apiKey) {
           setupModal.style.display = 'flex';
@@ -297,7 +441,9 @@
         setupModal.style.display = 'none';
 
         try {
-          playlist = await fetchPlaylist(apiKey);
+          if (forceRefetch || !playlist.length) {
+            playlist = await fetchPlaylist(apiKey);
+          }
           if (!playlist.length) {
             nowPlayingEl.textContent = 'No videos found in folder';
             return;
@@ -312,15 +458,14 @@
           if (currentVideoId !== slot.video.id) {
             currentVideoId = slot.video.id;
             videoEl.src = currentStreamUrl;
+
             videoEl.addEventListener('loadedmetadata', function onMeta() {
               videoEl.removeEventListener('loadedmetadata', onMeta);
-              videoEl.currentTime = Math.min(slot.startSec, Math.max(0, videoEl.duration - 1));
-              videoEl.play().catch(() => {
-                videoEl.muted = true;
-                videoEl.play().catch(() => {});
-              });
+              saveRealDuration(slot.video.id, videoEl.duration);
+              refreshAudioTracks();
+              applyPlaybackWithAudio(slot.startSec);
             });
-          } else if (Math.abs(videoEl.currentTime - slot.startSec) > 4) {
+          } else if (Math.abs(videoEl.currentTime - slot.startSec) > 2.5) {
             videoEl.currentTime = slot.startSec;
           }
         } catch (err) {
@@ -328,10 +473,15 @@
         }
       }
 
-      // Move to the next live slot automatically when a video ends
-      videoEl.addEventListener('ended', syncLiveTV);
+      // Continuous drift correction every 15 seconds
+      setInterval(() => {
+        if (!playlist.length || videoEl.paused) return;
+        syncLiveTV(false);
+      }, 15000);
 
-      // Save API key once
+      videoEl.addEventListener('ended', () => syncLiveTV(true));
+
+      // === SETUP & BUTTONS ===
       saveKeyBtn.addEventListener('click', () => {
         const val = apiKeyInput.value.trim();
         if (!val.startsWith('AIza')) {
@@ -340,7 +490,7 @@
         }
         localStorage.setItem(STORAGE_KEY, val);
         setupModal.style.display = 'none';
-        syncLiveTV();
+        syncLiveTV(true);
       });
 
       btnKey.addEventListener('click', () => {
@@ -348,20 +498,14 @@
         setupModal.style.display = 'flex';
       });
 
-      btnUnmute.addEventListener('click', () => {
-        videoEl.muted = !videoEl.muted;
-        btnUnmute.textContent = videoEl.muted ? 'Muted' : 'Audio';
-        videoEl.play().catch(() => {});
-      });
-
       btnCopy.addEventListener('click', () => {
         if (!currentStreamUrl) return;
         navigator.clipboard.writeText(currentStreamUrl)
-          .then(() => showToast('Link copied! Open in VLC'))
+          .then(() => showToast('Direct link copied! Open in VLC'))
           .catch(() => showToast('Copy failed'));
       });
 
-      // Clean fullscreen toggle
+      // === CLEAN FULLSCREEN ===
       function toggleFullscreen() {
         const isFs = !!(document.fullscreenElement || document.webkitFullscreenElement);
         if (!isFs) {
@@ -390,12 +534,12 @@
         uiTimer = setTimeout(() => document.body.classList.remove('show-ui'), 3000);
       });
 
-      // Re-sync whenever returning to the app
+      // Re-sync whenever returning from background
       document.addEventListener('visibilitychange', () => {
-        if (!document.hidden) syncLiveTV();
+        if (!document.hidden) syncLiveTV(true);
       });
 
-      syncLiveTV();
+      syncLiveTV(true);
     })();
   </script>
 </body>
